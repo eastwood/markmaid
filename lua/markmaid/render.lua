@@ -55,29 +55,31 @@ function M.render()
   local htmlname = bufname:gsub("%.md$", "") .. ".html"
   local outpath = cfg.output_dir .. "/markmaid-" .. htmlname
 
-  -- Run the binary
-  local result = vim.system(
+  -- Run the binary asynchronously
+  vim.notify("markmaid: rendering...", vim.log.levels.INFO)
+  vim.system(
     { bin, "--theme", theme, "--max-width", max_width },
-    { stdin = markdown, text = true }
-  ):wait()
+    { stdin = markdown, text = true },
+    function(result)
+      vim.schedule(function()
+        if result.code ~= 0 then
+          vim.notify("markmaid: render failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
+          return
+        end
 
-  if result.code ~= 0 then
-    vim.notify("markmaid: render failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
-    return
-  end
+        local f = io.open(outpath, "w")
+        if not f then
+          vim.notify("markmaid: cannot write to " .. outpath, vim.log.levels.ERROR)
+          return
+        end
+        f:write(result.stdout)
+        f:close()
 
-  -- Write output
-  local f = io.open(outpath, "w")
-  if not f then
-    vim.notify("markmaid: cannot write to " .. outpath, vim.log.levels.ERROR)
-    return
-  end
-  f:write(result.stdout)
-  f:close()
-
-  -- Open in browser
-  vim.ui.open(outpath)
-  vim.notify("markmaid: " .. outpath, vim.log.levels.INFO)
+        vim.ui.open(outpath)
+        vim.notify("markmaid: " .. outpath, vim.log.levels.INFO)
+      end)
+    end
+  )
 end
 
 return M
